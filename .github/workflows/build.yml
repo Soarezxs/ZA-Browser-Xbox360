@@ -1,0 +1,39 @@
+
+name: ZA Browser - Build Test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: free60/toolchain:latest
+
+    steps:
+      - name: Checkout ZA Browser
+        uses: actions/checkout@v6
+
+      - name: Checkout LibXenon
+        uses: actions/checkout@v6
+        with:
+          repository: Free60Project/libxenon
+          path: libxenon
+
+      - name: Build LibXenon libraries
+        working-directory: libxenon/toolchain
+        run: ./build-xenon-toolchain libxenon
+
+      - name: Compile browser example
+        working-directory: libxenon/devkitxenon/examples/xenon/file/browser
+        env:
+          DEVKITXENON: /usr/local/xenon
+        run: make
+
+      - name: Save build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZA-Browser-Test
+          path: libxenon/devkitxenon/examples/xenon/file/browser/browser.elf32
+          
