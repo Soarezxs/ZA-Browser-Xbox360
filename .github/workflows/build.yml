@@ -1,39 +1,51 @@
-
-name: ZA Browser - Build Test
+name: Build ZA Browser Xbox 360
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    container: free60/toolchain:latest
+
+    container:
+      image: free60/toolchain:latest
 
     steps:
-      - name: Checkout ZA Browser
-        uses: actions/checkout@v6
+      - name: Baixar projeto ZA Browser
+        uses: actions/checkout@v4
 
-      - name: Checkout LibXenon
-        uses: actions/checkout@v6
+      - name: Baixar LibXenon
+        uses: actions/checkout@v4
         with:
           repository: Free60Project/libxenon
           path: libxenon
 
-      - name: Build LibXenon libraries
-        working-directory: libxenon/toolchain
-        run: ./build-xenon-toolchain libxenon
+      - name: Preparar compilador Xbox 360
+        run: |
+          cd libxenon/toolchain
+          chmod +x build-xenon-toolchain
+          ./build-xenon-toolchain libxenon
 
-      - name: Compile browser example
-        working-directory: libxenon/devkitxenon/examples/xenon/file/browser
-        env:
-          DEVKITXENON: /usr/local/xenon
-        run: make
+      - name: Localizar compilador
+        run: |
+          echo "/usr/local/xenon/bin" >> $GITHUB_PATH
+          export PATH="/usr/local/xenon/bin:$PATH"
+          find /usr/local/xenon -name "xenon-gcc" -type f
+          command -v xenon-gcc
 
-      - name: Save build
+      - name: Compilar navegador
+        run: |
+          export DEVKITXENON=/usr/local/xenon
+          export PATH="/usr/local/xenon/bin:$PATH"
+          make -C libxenon/devkitxenon/examples/xenon/file/browser
+
+      - name: Salvar arquivo compilado
         uses: actions/upload-artifact@v4
         with:
-          name: ZA-Browser-Test
-          path: libxenon/devkitxenon/examples/xenon/file/browser/browser.elf32
-          
+          name: ZA-Browser-Xbox360
+          path: |
+            libxenon/devkitxenon/examples/xenon/file/browser/*.elf
+            libxenon/devkitxenon/examples/xenon/file/browser/*.elf32
