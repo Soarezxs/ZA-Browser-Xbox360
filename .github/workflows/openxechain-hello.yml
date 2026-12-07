@@ -1,0 +1,95 @@
+name: OpenXeChain Hello XEX
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'openxechain-test/**'
+      - '.github/workflows/openxechain-hello.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  hello-xex:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Baixar a toolchain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p tc saida
+          gh release download openxechain-x360-toolchain-v1 \
+            --repo PedroMarioaBros/OpenXeChain-X360-Builder --dir tc
+          ls -l tc | tee saida/assets.txt
+          (cd tc && sha256sum *) | tee saida/sha256-baixados.txt
+
+      - name: Conferir hash e extrair
+        run: |
+          mkdir ex
+          somas=$(find tc -type f -iname '*sha256*')
+          achou=0
+          for f in tc/*; do
+            case "$f" in
+              *sha256*|*SHA256*) continue ;;
+              *.tar|*.tar.gz|*.tgz|*.tar.xz|*.tar.zst) ;;
+              *.zip) ;;
+              *) continue ;;
+            esac
+            if [ -n "$somas" ]; then
+              grep -qi "$(sha256sum "$f" | cut -d' ' -f1)" $somas || { echo "Hash nao confere: $f"; exit 1; }
+            else
+              echo "AVISO: release sem arquivo de hash"
+            fi
+            case "$f" in
+              *.zip) unzip -q "$f" -d ex ;;
+              *) tar -xf "$f" -C ex ;;
+            esac
+            achou=1
+          done
+          [ "$achou" = 1 ] || { echo "Nenhum pacote reconhecido (veja assets.txt)"; exit 1; }
+
+      - name: Guardar referencia do autor da toolchain
+        run: |
+          git clone --depth 1 --branch openxechain-x360-toolchain-v1 \
+            https://github.com/PedroMarioaBros/OpenXeChain-X360-Builder ref
+          mkdir -p saida/referencia
+          cp -r ref/smoke ref/scripts ref/.github/workflows saida/referencia/ || true
+
+      - name: Compilar hello.c e gerar hello.xex
+        run: |
+          set -o pipefail
+          CLANG=$(find "$PWD/ex" -path '*/bin/clang' | head -n1)
+          [ -n "$CLANG" ] || { echo "clang nao encontrado"; find ex -maxdepth 4; exit 1; }
+          BIN=$(dirname "$CLANG")
+          chmod +x "$BIN"/* || true
+          export C_INCLUDE_PATH= CPLUS_INCLUDE_PATH= LIBRARY_PATH=
+          {
+            "$CLANG" --version
+            "$CLANG" -v -O1 openxechain-test/hello.c -o saida/hello.exe
+            "$BIN/synthxex" -i saida/hello.exe -o saida/hello.xex
+          } 2>&1 | tee saida/build.log
+
+      - name: Verificar o XEX
+        run: |
+          set -o pipefail
+          python3 openxechain-test/verificar_xex.py saida/hello.xex | tee saida/relatorio.txt
+
+      - name: Mostrar resumo
+        if: always()
+        run: |
+          {
+            echo '```'
+            cat saida/relatorio.txt 2>/dev/null || tail -n 40 saida/build.log 2>/dev/null || echo "Falhou antes de compilar"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: openxechain-hello
+          path: saida/
+          
