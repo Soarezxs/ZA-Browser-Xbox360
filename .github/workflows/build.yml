@@ -29,23 +29,16 @@ jobs:
           chmod +x build-xenon-toolchain
           ./build-xenon-toolchain libxenon
 
-      - name: Localizar compilador
-        run: |
-          echo "/usr/local/xenon/bin" >> $GITHUB_PATH
-          export PATH="/usr/local/xenon/bin:$PATH"
-          find /usr/local/xenon -name "xenon-gcc" -type f
-          command -v xenon-gcc
-
-      - name: Compilar exemplo de teste (cube)
+      - name: Compilar ZA Browser
         run: |
           export DEVKITXENON=/usr/local/xenon
           export PATH="/usr/local/xenon/bin:$PATH"
-          make -C libxenon/devkitxenon/examples/xenon/graphics/cube
-          ls -l libxenon/devkitxenon/examples/xenon/graphics/cube
+          make
+          ls -l
 
       - name: Salvar arquivo compilado
         uses: actions/upload-artifact@v4
         with:
-          name: teste-libxenon-cube
-          path: libxenon/devkitxenon/examples/xenon/graphics/cube/*.elf32
+          name: ZA-Browser-Xbox360-passo1
+          path: "*.elf32"
           if-no-files-found: error
