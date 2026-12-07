@@ -59,6 +59,32 @@ jobs:
           mkdir -p saida/referencia
           cp -r ref/smoke ref/scripts ref/.github/workflows saida/referencia/ || true
 
+      - name: Corrigir o SynthXEX (importacoes tipo 1)
+        run: |
+          set -eo pipefail
+          mkdir -p saida/correcao
+          exec > >(tee saida/correcao/correcao.log) 2>&1
+          git clone --quiet https://github.com/BruhIdk007/BWA360 bwa
+          git -C bwa rev-parse HEAD
+          cp -r bwa/patches/synthxex saida/correcao/patches
+          find saida/correcao/patches -type f
+          git clone --quiet --recursive https://github.com/OpenXeChain/SynthXEX sx
+          mapfile -t PATCHES < <(find "$PWD/bwa/patches/synthxex" -type f \( -name '*.patch' -o -name '*.diff' \) | sort)
+          [ ${#PATCHES[@]} -gt 0 ] || { echo "Nenhum arquivo .patch encontrado"; exit 1; }
+          ok=
+          for rev in 48d1453a55468aa2f8a211db0b20edd594ef5be3 origin/HEAD; do
+            git -C sx checkout --quiet -f "$rev"
+            if git -C sx apply "${PATCHES[@]}"; then ok=$rev; break; fi
+          done
+          [ -n "$ok" ] || { echo "O patch nao se aplica"; cp -r sx/src saida/correcao/synthxex-src; exit 1; }
+          echo "Patch aplicado em: $ok"
+          git -C sx submodule update --init --recursive
+          cmake -S sx -B sx-build -DCMAKE_BUILD_TYPE=Release
+          cmake --build sx-build -j"$(nproc)"
+          SX=$(find "$PWD/sx-build" -type f -name synthxex -perm -u+x | head -n1)
+          [ -n "$SX" ] || { echo "synthxex corrigido nao encontrado"; exit 1; }
+          echo "SYNTHXEX=$SX" >> "$GITHUB_ENV"
+
       - name: Compilar hello.c e gerar hello.xex
         run: |
           set -o pipefail
@@ -70,7 +96,7 @@ jobs:
           {
             "$CLANG" --version
             "$CLANG" -v -O1 openxechain-test/hello.c -o saida/hello.exe
-            "$BIN/synthxex" -i saida/hello.exe -o saida/hello.xex
+            "$SYNTHXEX" -i saida/hello.exe -o saida/hello.xex
           } 2>&1 | tee saida/build.log
 
       - name: Verificar o XEX
@@ -83,7 +109,7 @@ jobs:
         run: |
           {
             echo '```'
-            cat saida/relatorio.txt 2>/dev/null || tail -n 40 saida/build.log 2>/dev/null || echo "Falhou antes de compilar"
+            cat saida/relatorio.txt 2>/dev/null || tail -n 40 saida/build.log 2>/dev/null || tail -n 40 saida/correcao/correcao.log 2>/dev/null || echo "Falhou no inicio"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -92,4 +118,3 @@ jobs:
         with:
           name: openxechain-hello
           path: saida/
-          
