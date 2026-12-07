@@ -36,16 +36,16 @@ jobs:
           find /usr/local/xenon -name "xenon-gcc" -type f
           command -v xenon-gcc
 
-      - name: Compilar navegador
+      - name: Compilar exemplo de teste (cube)
         run: |
           export DEVKITXENON=/usr/local/xenon
           export PATH="/usr/local/xenon/bin:$PATH"
-          make -C libxenon/devkitxenon/examples/xenon/file/browser
+          make -C libxenon/devkitxenon/examples/xenon/graphics/cube
+          ls -l libxenon/devkitxenon/examples/xenon/graphics/cube
 
       - name: Salvar arquivo compilado
         uses: actions/upload-artifact@v4
         with:
-          name: ZA-Browser-Xbox360
-          path: |
-            libxenon/devkitxenon/examples/xenon/file/browser/*.elf
-            libxenon/devkitxenon/examples/xenon/file/browser/*.elf32
+          name: teste-libxenon-cube
+          path: libxenon/devkitxenon/examples/xenon/graphics/cube/*.elf32
+          if-no-files-found: error
