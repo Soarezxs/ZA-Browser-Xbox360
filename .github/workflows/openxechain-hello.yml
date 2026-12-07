@@ -64,26 +64,31 @@ jobs:
           set -eo pipefail
           mkdir -p saida/correcao
           exec > >(tee saida/correcao/correcao.log) 2>&1
+          command -v ninja || { sudo apt-get update && sudo apt-get install -y ninja-build; }
+          # versao exata do script, ja revisada
           git clone --quiet https://github.com/BruhIdk007/BWA360 bwa
-          git -C bwa rev-parse HEAD
-          cp -r bwa/patches/synthxex saida/correcao/patches
-          find saida/correcao/patches -type f
-          git clone --quiet --recursive https://github.com/OpenXeChain/SynthXEX sx
-          mapfile -t PATCHES < <(find "$PWD/bwa/patches/synthxex" -type f \( -name '*.patch' -o -name '*.diff' \) | sort)
-          [ ${#PATCHES[@]} -gt 0 ] || { echo "Nenhum arquivo .patch encontrado"; exit 1; }
+          git -C bwa checkout --quiet dbac048fa4e66d264b66888cd0c94eb9bbb4648f
+          git clone --quiet https://github.com/OpenXeChain/SynthXEX sx
+          base=48d1453a55468aa2f8a211db0b20edd594ef5be3
           ok=
-          for rev in 48d1453a55468aa2f8a211db0b20edd594ef5be3 origin/HEAD; do
+          for rev in "$base" origin/HEAD; do
             git -C sx checkout --quiet -f "$rev"
-            if git -C sx apply "${PATCHES[@]}"; then ok=$rev; break; fi
+            git -C sx clean -qfdx
+            git -C sx submodule update --quiet --init --recursive
+            rm -rf sx-build
+            if SYNTH_SRC="$PWD/sx" BUILD_DIR="$PWD/sx-build" bash bwa/patches/synthxex/apply-m1-function-thunk-fix.sh; then
+              ok=$(git -C sx rev-parse HEAD)
+              break
+            fi
           done
-          [ -n "$ok" ] || { echo "O patch nao se aplica"; cp -r sx/src saida/correcao/synthxex-src; exit 1; }
-          echo "Patch aplicado em: $ok"
-          git -C sx submodule update --init --recursive
-          cmake -S sx -B sx-build -DCMAKE_BUILD_TYPE=Release
-          cmake --build sx-build -j"$(nproc)"
-          SX=$(find "$PWD/sx-build" -type f -name synthxex -perm -u+x | head -n1)
-          [ -n "$SX" ] || { echo "synthxex corrigido nao encontrado"; exit 1; }
-          echo "SYNTHXEX=$SX" >> "$GITHUB_ENV"
+          if [ -z "$ok" ]; then
+            echo "A correcao falhou"
+            git -C sx checkout --quiet -f "$base"
+            cp -r sx/src saida/correcao/synthxex-src
+            exit 1
+          fi
+          echo "SynthXEX corrigido a partir de: $ok"
+          echo "SYNTHXEX=$PWD/sx-build/synthxex" >> "$GITHUB_ENV"
 
       - name: Compilar hello.c e gerar hello.xex
         run: |
